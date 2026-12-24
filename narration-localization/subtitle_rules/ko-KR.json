@@ -1,0 +1,42 @@
+{
+  "locale": "ko-KR",
+  "language": "Korean",
+  "sources": [
+    {
+      "url": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/216001127-Korean-Timed-Text-Style-Guide",
+      "read": "2026-12-06"
+    }
+  ],
+  "general_sources": {
+    "general_requirements": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements",
+    "timing_guidelines": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines"
+  },
+  "max_chars_per_line": 16,
+  "char_count_method": "Hangul/CJK = 1; Latin characters, spaces, punctuation = 0.5",
+  "cps_adult": 12,
+  "cps_children": 9,
+  "max_lines": 2,
+  "min_duration_s": 0.833,
+  "max_duration_s": 7.0,
+  "min_gap_frames": 2,
+  "program_type": "adult",
+  "assumptions": [
+    "program_type=adult: general-audience YouTube science comedy; switch to children's limits if the user says the target is kids",
+    "min/max duration from General Requirements (5/6 s to 7 s) because the language guide defers to it"
+  ],
+  "ellipsis": "…",
+  "dual_speaker": "n/a (single narrator)",
+  "forbidden_line_end": [
+    ".",
+    ","
+  ],
+  "rules": [
+    "no period or comma at the end of a subtitle line; a comma separates two sentences inside a subtitle",
+    "no italics",
+    "numbers written out or numeric by judgment",
+    "measurements metric",
+    "honorifics (존댓말/반말) by context and relationship, not by age or gender alone: narrator to 'you' = friendly 반말 storyteller unless decided otherwise",
+    "single quotes ‘ ’ for titles and quoted speech",
+    "no ellipsis/dash when a sentence continues into the next subtitle"
+  ]
+}

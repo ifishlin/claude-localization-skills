@@ -1,0 +1,37 @@
+{
+  "locale": "id-ID",
+  "language": "Indonesian",
+  "sources": [
+    {
+      "url": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/216009727-Indonesian-Timed-Text-Style-Guide",
+      "read": "2026-12-06"
+    }
+  ],
+  "general_sources": {
+    "general_requirements": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements",
+    "timing_guidelines": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines"
+  },
+  "max_chars_per_line": 42,
+  "char_count_method": "all characters incl. spaces and punctuation count 1 (guide does not specify; Netflix default)",
+  "cps_adult": 17,
+  "cps_children": 13,
+  "max_lines": 2,
+  "min_duration_s": 0.833,
+  "max_duration_s": 7.0,
+  "min_gap_frames": 2,
+  "program_type": "adult",
+  "assumptions": [
+    "program_type=adult: general-audience YouTube science comedy; switch to children's limits if the user says the target is kids",
+    "min/max duration from General Requirements (5/6 s to 7 s) because the language guide defers to it"
+  ],
+  "ellipsis": "…",
+  "dual_speaker": "n/a (single narrator)",
+  "rules": [
+    "1–10 spelled out, above 10 numerals; sentence-initial numbers spelled out",
+    "metric",
+    "no informal abbreviations (dgn, dsb, tsb, ttg)",
+    "colloquial forms allowed when the tone is casual (enggak, bikin, kayak) — keep consistent",
+    "pronoun for 'you': choose kamu (casual narrator) and keep it consistent",
+    "straight double quotes without spaces; ellipsis U+2026"
+  ]
+}

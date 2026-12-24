@@ -1,0 +1,41 @@
+{
+  "locale": "fr-FR",
+  "language": "French (France)",
+  "sources": [
+    {
+      "url": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/217351577-French-France-Timed-Text-Style-Guide",
+      "read": "2026-12-06"
+    }
+  ],
+  "general_sources": {
+    "general_requirements": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements",
+    "timing_guidelines": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines"
+  },
+  "max_chars_per_line": 42,
+  "char_count_method": "all characters incl. spaces and punctuation count 1 (guide does not specify; Netflix default)",
+  "cps_adult": 17,
+  "cps_children": 13,
+  "max_lines": 2,
+  "min_duration_s": 0.833,
+  "max_duration_s": 7.0,
+  "min_gap_frames": 2,
+  "program_type": "adult",
+  "assumptions": [
+    "program_type=adult: general-audience YouTube science comedy; switch to children's limits if the user says the target is kids",
+    "min/max duration from General Requirements (5/6 s to 7 s) because the language guide defers to it"
+  ],
+  "ellipsis": "…",
+  "dual_speaker": "n/a (single narrator)",
+  "forbidden_chars": [
+    ";"
+  ],
+  "rules": [
+    "no semicolons",
+    "space before ? and ! ; space before and after : (use non-breaking space U+00A0)",
+    "1–10 written out, above 10 numerals; sentence-initial numbers spelled out",
+    "decimal comma (2,50); space in 4+ digit numbers except years (1 900 soldats en 1940); 200 kg, 15 %",
+    "accents on capital letters always",
+    "straight double quotes without inner spaces",
+    "narrator addresses 'you' with tu (casual storyteller) unless decided otherwise"
+  ]
+}

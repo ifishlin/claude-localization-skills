@@ -1,0 +1,38 @@
+{
+  "locale": "hi-IN",
+  "language": "Hindi",
+  "sources": [
+    {
+      "url": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/115003196707-Hindi-Timed-Text-Style-Guide",
+      "read": "2026-12-06"
+    }
+  ],
+  "general_sources": {
+    "general_requirements": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements",
+    "timing_guidelines": "https://partnerhelp.netflixstudios.com/hc/en-us/articles/360051554394-Timed-Text-Style-Guide-Subtitle-Timing-Guidelines"
+  },
+  "max_chars_per_line": 42,
+  "char_count_method": "all characters incl. spaces and punctuation count 1 (guide does not specify; Netflix default)",
+  "cps_adult": 22,
+  "cps_children": 18,
+  "max_lines": 2,
+  "min_duration_s": 0.833,
+  "max_duration_s": 7.0,
+  "min_gap_frames": 2,
+  "program_type": "adult",
+  "assumptions": [
+    "program_type=adult: general-audience YouTube science comedy; switch to children's limits if the user says the target is kids",
+    "min/max duration from General Requirements (5/6 s to 7 s) because the language guide defers to it"
+  ],
+  "ellipsis": "…",
+  "dual_speaker": "n/a (single narrator)",
+  "rules": [
+    "Modern Standard Hindi, no dialect words; formal dialogue without colloquial transliterations",
+    "1–10 spelled out, above 10 numerals; sentence-initial numbers spelled out",
+    "decimals with period, large numbers with commas (50,000)",
+    "currency: no symbols, transliterate the word (10 डॉलर)",
+    "no italics; titles in quotes",
+    "no space before punctuation; ellipsis U+2026",
+    "do not swap brand or famous-person names"
+  ]
+}

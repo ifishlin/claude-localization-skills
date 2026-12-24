@@ -1,0 +1,13 @@
+# 這個 repo 只管自己寫的在地化 skill；其他 skill（第三方、claude.ai 同步）不進版控
+*
+!.gitignore
+!README.md
+!narration-localization/
+!narration-localization/**
+!localization-revisions/
+!localization-revisions/**
+
+# Python
+__pycache__/
+*.pyc
+.DS_Store

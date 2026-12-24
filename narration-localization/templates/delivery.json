@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to <EP>/localization_output/delivery.json. gate.py and deliver.py read it.",
+  "dest": "/absolute/path/to/production_project/episodes/<episode>/localization_en",
+  "storyboard": "/absolute/path/to/production_project/studio/data/<series>/<EP>/storyboard.json",
+  "locales": ["ja-JP", "de-DE", "es-419"],
+  "fps": 25,
+  "ratio": 0,
+  "handoff_files": ["README.md", "VIDEO_HANDOFF.md"]
+}
