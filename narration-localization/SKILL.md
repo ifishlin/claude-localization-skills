@@ -109,6 +109,14 @@ skill 只是說明書，主代理可能漏步驟。所以每一步都要留下**
 
 做法、字數算法、預算規則、日文 TTS 讀音政策（哪些字交稿前就改成假名、哪些保留、新字怎麼判斷）全部在 `references/DUB_FIT_SCRIPTS.md`。原則：稿子遷就畫面（每格 ≤ budget_chars 的 90%），從中文翻，格數一一對應；**讀音與用法問題由我定案，不問使用者，不留給試聽**（使用者不是該語言母語者，2026-12-23 明說），拿不準就送 Codex 一則小請求再定案。**Codex 審查是必經步驟（使用者 2026-12-23 定）：有疑慮的地方要送 Codex，交稿前的最終版也一定要整份送 Codex 審一次**，審完才交製作端；做法在 `references/DUB_FIT_SCRIPTS.md` §5 與 §7。製作端只回「超速格號／回譯 LOSS 格號／Whisper 念錯的字」，我只改那幾格。
 
+## 每集的三個步驟（使用者 2026-12-25 定，順序固定）
+
+1. **中文潤稿**：stickman 送中文稿 → 去 AI 腔＋潤稿（`references/DEAI_STANDARD.md`、`prompts/10`）→ 整份照原格式還他＋改動清單＋報告。
+2. **英文版影片**：從步驟 1 的產物翻英文配音稿＋西／日／德字幕（不受時間限制，本檔主流程）。
+3. **國際版影片**：從步驟 1 的產物＋budget.csv 寫國際英文稿、日文、德文配音稿（中文長度，`references/DUB_FIT_SCRIPTS.md`）。
+
+**2 和 3 的輸入永遠是 1 的產物。使用者每次改動文稿，都必須重走步驟 1**，再用 `localization-revisions` 只重做 2、3 受影響的行。中文沒潤完不翻。
+
 ## 去 AI 腔（中文版與所有外語版，使用者 2026-12-25 交辦）
 
 標準在 `references/DEAI_STANDARD.md`：AI 腔的四類定義、資料庫兩個檔（`manga_localization/phrasebook/tics.json` 黑名單、`history.jsonl` 流水帳）、一條說法進出黑名單的客觀條件、什麼時候跑、門檻、基準線。**判斷一律照那份文件，不靠 session 的個人判斷**；要改規則只能改那份文件並記修訂。prompt：`prompts/09_deai_candidate_review.md`（候選審查）、`prompts/10_deai_editor_pass.md`（整集編輯）。工具：`tools/deai_check.py`（待建；原型在 `manga_localization/phrasebook/prototype/`）。**中文稿：stickman 送來 → 我去 AI 腔＋潤稿（使通順）→ 整份照原格式還給他，附改動清單與報告**（使用者 2026-12-25 定）；不碰 studio。中文黑名單使用者的意見優先，外語不問使用者。
