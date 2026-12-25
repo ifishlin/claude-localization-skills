@@ -402,7 +402,13 @@ def cmd_prompt(a):
             x = re.sub(r'\(([^()]*)\)', lambda m: '／'.join(m.group(1).split('|')), x)
             x = x.replace('?', '').replace('|', '／')
         return x
-    tic_txt = '\n'.join(f"- {show(t)}（{t['cat']}，{'永遠不用' if t['tier']==0 else '一集 '+str(t.get('quota',1))+' 次' if t['tier']==2 else '最近兩集用過就避開'}）" for t in rules if t['cat'] != 'C')
+    def lim(t):
+        q = t.get('quota', 1)
+        if t['tier'] == 0: return '永遠不用'
+        if t['tier'] == 1: return '句型，每次都改' if q == 0 else f'句型，一集最多 {q} 行'
+        if t['tier'] == 2: return f'一集 {q} 次'
+        return '最近兩集用過就避開'
+    tic_txt = '\n'.join(f"- {show(t)}（{t['cat']}，{lim(t)}）" for t in rules if t['cat'] != 'C')
     rows, cbs = drop_callbacks(rows, lang)
     recent = rep['summary'].get('recent_eps', [])
     hx = [h for h in hist if h['lang'] == lang and h['ep'] in recent and h.get('kind', 'main') == a.kind and (h['cat'] in ('SIM', 'REP') or (h['cat'] == 'B' and h.get('tier') == 3))]
@@ -504,7 +510,7 @@ def cmd_verify(a):
             else:
                 nr['text'] = new
                 changes.append({'ep': r['ep'], 'cid': r['cid'], 'idx': r['idx'], 'lid': r['lid'], 'old': r['text'], 'new': new,
-                                'reason': e.get('reason') or flagged.get(r['lid']) or '潤稿（使通順）'})
+                                'reason': '；'.join(x for x in [flagged.get(r['lid']), e.get('reason')] if x) or '潤稿（使通順）'})
         merged.append(nr)
     # 回放行（和前面某行一字不差）跟著原行一起改，分鏡重畫時同一句會出現在兩格
     first = {}
@@ -553,6 +559,154 @@ def cmd_from_csv(a):
     write_lines(a.out, rows)
     print(f"from-csv {a.ep}: {len(rows)} 行 → {a.out}")
 
+LNAME = {'zh': '台灣繁體中文', 'en': '美式英文', 'ja': '日本語', 'de': '德語', 'es': '拉美西班牙語'}
+
+def cmd_fluency_prompt(a):
+    """改過的行＋上一行＋下一行，組成通順審稿 prompt（不給黑名單、不給理由）。"""
+    orig = read_lines(a.orig); edited = read_lines(a.edited)
+    ob = {r['lid']: r['text'] for r in orig}
+    groups = []
+    for i, r in enumerate(edited):
+        if r['text'] == ob.get(r['lid']):
+            continue
+        prev = edited[i - 1]['text'] if i > 0 else '（本集開頭）'
+        nxt = edited[i + 1]['text'] if i + 1 < len(edited) else '（本集結尾）'
+        groups.append(f"上一行｜{prev}\n{r['lid']}｜{r['text']}\n下一行｜{nxt}")
+    body = pathlib.Path(a.template).read_text(encoding='utf-8').split('---', 1)[1].strip()
+    text = body.replace('{語言}', LNAME[a.lang]).replace('{組}', '\n\n'.join(groups) if groups else '（沒有改過的行）')
+    pathlib.Path(a.out).write_text(text, encoding='utf-8')
+    print(f"fluency-prompt: {len(groups)} 組 → {a.out}")
+
+def cmd_fluency_parse(a):
+    """通順審稿回覆：不順的行換成它的改法；「改不順」退回原句（要給 --orig）並列出。"""
+    rows = read_lines(a.lines)
+    ob = {r['lid']: r['text'] for r in read_lines(a.orig)} if a.orig else {}
+    byid = {r['lid']: r for r in rows}
+    fixed, reverted, ok = {}, [], 0
+    for ln in pathlib.Path(a.reply).read_text(encoding='utf-8').splitlines():
+        m = re.match(r'^\s*[-*]?\s*(\d+)\s*[｜|]\s*(.+)$', ln)
+        if not m or int(m.group(1)) not in byid:
+            continue
+        lid = int(m.group(1)); parts = [p.strip() for p in re.split(r'\s*[｜|]\s*', m.group(2))]
+        if parts[0] in ('OK', 'ok', '順'):
+            ok += 1
+        elif parts[0].startswith('改不順'):
+            reverted.append((lid, parts[1] if len(parts) > 1 else ''))
+        elif len(parts[0]) >= 0.4 * len(byid[lid]['text']):
+            fixed[lid] = (parts[0], parts[1] if len(parts) > 1 else '')
+    out = []
+    for r in rows:
+        nr = dict(r); nr['reason'] = r.get('reason', '')
+        if r['lid'] in fixed:
+            nr['text'] = fixed[r['lid']][0]; nr['reason'] = (nr['reason'] + '；' if nr['reason'] else '') + '通順審稿：' + fixed[r['lid']][1]
+        elif ob and any(r['lid'] == x for x, _ in reverted):
+            nr['text'] = ob[r['lid']]; nr['reason'] = ''
+        out.append(nr)
+    with open(a.out, 'w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS + ['reason']); w.writeheader(); w.writerows(out)
+    print(f"fluency-parse: 順 {ok}、改 {len(fixed)}、退回原句 {len(reverted)} → {a.out}")
+    for lid, why in reverted:
+        print(f"  - {lid} 改不順，退回原句：{why}（列給使用者）")
+
+CATS = ['用字', '頻率', '節奏', '通順', '回放']
+
+def classify(reason):
+    """改動理由 → 用字／頻率／節奏／通順／回放。程式標的理由優先，其次是編輯自己標的類別。"""
+    r = reason or ''
+    if '回放行' in r: return '回放'
+    if '[E/' in r or '[D/' in r or '書面語' in r: return '用字'
+    if '[A/' in r or '[B/' in r or '集內重複' in r or '跨集' in r or '前兩集' in r: return '頻率'
+    if '（停）短收尾' in r or '句首連接詞' in r: return '節奏'
+    for c in ('用字', '頻率', '節奏', '通順'):
+        if re.search(r'(?:^|[；;｜|：:\s])' + c + r'(?:$|[；;｜|\s])', r): return c
+    return '通順'
+
+def cmd_report(a):
+    """一集的去 AI 腔報告：改前改後、改動分四類逐行列、資料庫作用、待使用者決定。"""
+    b = json.load(open(a.before, encoding='utf-8')); f = json.load(open(a.after, encoding='utf-8'))
+    changes = {}
+    for p in a.changes:
+        with open(p, encoding='utf-8', newline='') as fh:
+            for r in csv.DictReader(fh):
+                lid = int(r['lid'])
+                if lid in changes:
+                    changes[lid]['new'] = r['new']; changes[lid]['reason'] += '；' + r['reason']
+                else:
+                    changes[lid] = dict(r)
+    for c in changes.values():
+        c['cat'] = classify(c['reason'])
+    # 改回原句的（第二輪退回）不算改動
+    changes = {k: v for k, v in changes.items() if v['old'] != v['new']}
+    reverted = []
+    if a.fluency:
+        for p in a.fluency:
+            for ln in pathlib.Path(p).read_text(encoding='utf-8').splitlines():
+                m = re.match(r'^\s*[-*]?\s*(\d+)\s*[｜|]\s*改不順\s*[｜|]?\s*(.*)$', ln)
+                if m: reverted.append((int(m.group(1)), m.group(2)))
+    S0, S1 = b['summary'], f['summary']
+    def e_hits(j): return sum(c['total'] for c in j.get('tic_counts', []) if c['cat'] == 'E')
+    def ab_hits(j): return sum(c['total'] for c in j.get('tic_counts', []) if c['cat'] in ('A', 'B'))
+    L = [f"# {a.ep} {LNAME[a.lang]} 去 AI 腔報告（{datetime.date.today()}）", '',
+         '## 1. 改前 → 改後', '',
+         '| 項目 | 改前 | 改後 | 說明 |', '|---|---|---|---|',
+         f"| 行數 | {S0['lines']} | {S1['lines']} | 回放行 {S0['callbacks']} 不計 |",
+         f"| AI 句型（E）命中行 | {e_hits(b)} | {e_hits(f)} | 不管用幾次都要改（有額度的句型例外） |",
+         f"| 口頭禪／招牌說法（A、B）命中行 | {ab_hits(b)} | {ab_hits(f)} | 本身可以用，只是不能用太多；參考值 |",
+         f"| 超過額度、必須改的行 | {S0['tic_over']} | {S1['tic_over']} | 硬門檻 = 0 |",
+         f"| 集內重複片段（≥3 次） | {S0['repeat_over']} | {S1['repeat_over']} | 硬門檻 = 0 |",
+         f"| 跨集撞到（最近做完的兩集：{', '.join(S0.get('recent_eps') or []) or '無'}） | {S0['cross']} | {S1['cross']} | 硬門檻 = 0 |",
+         f"| 草稿撞到（{', '.join(S0.get('draft_eps') or []) or '無'}） | {S0['cross_draft']} | {S1['cross_draft']} | 只提醒 |",
+         f"| （停）短收尾比例 | {S0['pause_short_ratio']:.0%} | {S1['pause_short_ratio']:.0%} | 門檻 ≤60% |",
+         f"| 句首連接詞比例 | {S0['opener_ratio']:.0%} | {S1['opener_ratio']:.0%} | 門檻 ≤10%（中文不算） |",
+         f"| 結果 | {'PASS' if S0['pass'] else 'FAIL'} | {'PASS' if S1['pass'] else 'FAIL'} | |", '',
+         '## 2. 改了幾行、為什麼', '',
+         '| 類別 | 行數 | 意思 |', '|---|---|---|']
+    desc = {'用字': 'AI 用字／句型：不管用幾次都要改（不是而是、這意味著、說到底、金句收尾、替觀眾講情緒、機器字、書面語）',
+            '頻率': '頻率太高：這個說法本身沒錯，但這集用超過額度、同一片段用了三次以上、或最近兩集用過',
+            '節奏': '節奏：（停）後面老是接俏皮話、句首老是連接詞',
+            '通順': '通順：純潤稿，念起來拗口、贅字、主詞不清',
+            '回放': '回放行：和前面某行一字不差的重播，跟著原行改'}
+    for c in CATS:
+        n = sum(1 for v in changes.values() if v['cat'] == c)
+        L.append(f"| {c} | {n} | {desc[c]} |")
+    L.append(f"| 合計 | {len(changes)} | |")
+    sec = 3
+    for c in CATS:
+        items = [v for v in sorted(changes.values(), key=lambda v: int(v['lid'])) if v['cat'] == c]
+        if not items: continue
+        L += ['', f'## {sec}. {c}（{len(items)} 行）', '']
+        for v in items:
+            L += [f"- **{v['lid']}**（{v['cid']}）{v['reason']}", f"  - 原：{v['old']}", f"  - 改：{v['new']}"]
+        sec += 1
+    L += ['', f'## {sec}. 資料庫發揮了什麼作用', '']
+    cross = b.get('cross', [])
+    L.append(f"- 跨集比對對象（最近做完的兩集）：{', '.join(S0.get('recent_eps') or []) or '無'}；草稿：{', '.join(S0.get('draft_eps') or []) or '無'}")
+    L.append(f"- 因為前兩集用過而要改的：{len(cross)} 行" + ('' if not cross else '：'))
+    for x in cross:
+        L.append(f"  - {x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)}")
+    cd = b.get('cross_draft', [])
+    L.append(f"- 和草稿撞到（只提醒，不改）：{len(cd)} 行" + ('' if not cd else '：'))
+    for x in cd:
+        L.append(f"  - {x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)}")
+    over = {p: l for p, l in b.get('repeats', {}).items() if len(l) >= 3}
+    L.append(f"- 集內重複三次以上、靠資料庫的計次抓到的片段：{len(over)} 個" + ('' if not over else '：'))
+    for p, l in over.items():
+        L.append(f"  - 「{p}」行 {', '.join(map(str, l))}")
+    quota_over = [c for c in b.get('tic_counts', []) if c['cat'] in ('A', 'B') and c['total'] > c['quota']]
+    L.append(f"- 口頭禪超過額度、靠計次抓到的：{len(quota_over)} 種" + ('' if not quota_over else '：'))
+    for c in quota_over:
+        L.append(f"  - 「{c['pattern']}」{c['total']} 行（額度 {c['quota']}）行 {', '.join(map(str, c['lids']))}")
+    sec += 1
+    L += ['', f'## {sec}. 退回、待使用者決定', '']
+    if reverted:
+        for lid, why in reverted:
+            L.append(f"- {lid}：通順審稿也改不順，退回原句（{why}）")
+    else:
+        L.append('- （無）')
+    pathlib.Path(a.out).write_text('\n'.join(L) + '\n', encoding='utf-8')
+    cnt = {c: sum(1 for v in changes.values() if v['cat'] == c) for c in CATS}
+    print(f"report {a.ep} {a.lang}: 改 {len(changes)} 行 {cnt} → {a.out}")
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True)
@@ -563,6 +717,9 @@ def main():
     p = sp.add_parser('prompt'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('--report', required=True); p.add_argument('--template', required=True); p.add_argument('--note'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_prompt)
     p = sp.add_parser('parse'); p.add_argument('reply'); p.add_argument('--lines', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_parse)
     p = sp.add_parser('verify'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--changes'); p.add_argument('--report'); p.add_argument('--tolerance', type=float, default=0.15); p.add_argument('--no-longer', action='store_true', help='配音稿：改後不得比原句長'); p.set_defaults(f=cmd_verify)
+    p = sp.add_parser('fluency-prompt'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('--template', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_fluency_prompt)
+    p = sp.add_parser('fluency-parse'); p.add_argument('reply'); p.add_argument('--lines', required=True, help='verify 出來的稿（有改過的行）'); p.add_argument('--orig', help='原稿；「改不順」的行退回這裡的原句'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_fluency_parse)
+    p = sp.add_parser('report'); p.add_argument('--ep', required=True); p.add_argument('--lang', required=True); p.add_argument('--before', required=True, help='改前 check JSON'); p.add_argument('--after', required=True, help='最後一次 check JSON'); p.add_argument('--changes', nargs='+', required=True, help='各輪 changes CSV，依序'); p.add_argument('--fluency', nargs='*', help='通順審稿回覆檔（抓「改不順」）'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_report)
     a = ap.parse_args()
     rc = a.f(a)
     sys.exit(rc or 0)

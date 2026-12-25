@@ -14,6 +14,11 @@
 | B 招牌說法 | 有味道的形容、慣用語、比喻，一集用一次是亮點，用兩次是口頭禪 | 得不得了、一清二楚、像…一樣的比喻、plain as day、off the charts |
 | C 節奏模板 | 同一種句子結構連續出現 | 「鋪陳＋（停）＋十字以內俏皮收尾」；三連對稱「同時…同時…同時」；比喻後再補一句解釋 |
 | D 純機器字 | 真人口語幾乎不會出現的字 | 英 crucial／delve／showcase／vibrant／testament（humanizer §12 全表）；中「翻譯成人話，大概是」「某種程度上」；日「まさに」當強調詞 |
+| E AI 句型 | 模型寫稿的反射句型，**不管用幾次都改**（少數有額度）。規則抄自 speak-human-tw、delete-ai、humanizer-chinese、blader/humanizer（皆 MIT），改成旁白版 | 否定對比「不是A而是B」（真實糾錯留一次，額度 2）；硬湊三項（三拍笑點不算）；解說導引「這意味著／這代表」；說教偽深度「說到底／本質上／關鍵在於」；金句公式與總結升華「這就是…的力量」「所以說…也很辛苦」；假坦白鉤子「說真的／不騙你」（額度 1）；替觀眾講情緒「你嚇壞了／倒吸一口氣」（額度 1；（停）後反應梗留）；假範圍「應有盡有」；路標預告「值得注意的是／讓我們一起來看看」；歐化翻譯腔「作為一個…／被…所…／進行了…」；裝腔驚嘆「堪稱／不可思議／有趣的是」（額度 1）；無立場「因人而異」。英日德西各有對應條目（tics.json `cat: E`，`tier: 1`） |
+
+**旁白不算 E 類的**：短句連發（旁白本來就短句）、三拍笑點、比喻（比喻只管重複）、「你覺得呢」式收尾、（停）後的反應梗。能寫成 regex 的進 tics.json 讓程式數；硬湊三項、總結升華這種只能判斷的，靠編輯 pass 與通順審稿，報告分「量出來的」和「判斷的」。
+
+**改動理由分四類**（報告用，使用者 2026-12-25 要求）：`用字`＝D、E、書面語，不管用幾次都改；`頻率`＝A、B 超額度、集內重複三次以上、最近兩集用過，說法本身沒錯只是太多；`節奏`＝C；`通順`＝純潤稿。另有 `回放`＝跟著原行改的重播行。
 
 **不算 AI 腔**：專有名詞、系列固定梗（博士、回家按鈕、生存指南、T. rex）、功能詞（所以、可是、然後、und、y）、原文故意的重複（伏筆、重播、「他上次也是這麼說的」）、科學名詞。
 
@@ -35,7 +40,7 @@
 - `tier`：0 = 永遠不用（quota 0）；2 = 一集限量（quota 預設 1，下一集可以再用）；3 = **最近做完的兩集**用過就避開，再早的可以再用（比喻、招牌句，quota 1）。
 - **用過不等於禁用**（使用者 2026-12-25 再次確認）：只有 tier 0 是永遠不用；tier 2、3 都只是降頻率。報告列出的 tier 3 命中也只是建議，編輯要留可以留，寫一句理由。
 - **誰讓誰：不管集數，後做的避開先做的。** 做完的那一集不動；正在做的那一集避開「最近做完的兩集」（以做完的先後算，不是集數）登記的 tier-3 說法。做稿順序不限，history 以集數為鍵，任何一集隨時可 ingest；還沒定稿的集數也 ingest，標 `draft: true`，草稿改了就重新 ingest。
-- `cat`：A／B／C／D，照 §1。
+- `cat`：A／B／C／D／E，照 §1。E 類 `tier: 1`：quota 0 = 每次命中都改，quota N = 一集最多 N 行。
 - `pattern`：字串或正則（`regex: true`）。C 類節奏用特殊 pattern：`PAUSE_SHORT_TAIL`（（停）後 ≤10 字）、`SENT_OPENER:And|So|But|Then`（句首連接詞）、`TRIPLE:同時`。
 - `quota`：數字 = 每集最多次數；`"≤60%"`／`"≤10%"` = 比例門檻（C 類）。
 - `source`：measure（量測）／reviewer（母語審稿子代理）／codex／user／writer（stickman 寫稿端）。
@@ -87,6 +92,8 @@
 
 - 輸入：整集稿＋檢查報告＋「前兩集用過的 B／tier-3 說法」清單。
 - 只做六種改法：刪 A 類口頭禪；換掉超過 quota 的 B 類；比喻後的解釋句二選一；C 類節奏打散（一半的（停）短收尾改成不是俏皮話的接法，或把（停）移走，中文版要先問製作端格長）；書面語改口語；**潤稿（使通順）：拗口、贅字、主詞不清、一句塞兩件事的，改到念得順**（中文版必做，使用者 2026-12-25 定）。
+- **刪口頭禪不是剪字**（使用者 2026-12-25 糾正：「你直接拿掉就不通順了啊」）：A 類轉場詞在句子裡有接續功能，拿掉要重寫整句讓內容本身接上上一行；想不到順的改法就留原句標「待改」，不硬刪。
+- **通順審稿是獨立的一關**（prompt 11）：改過的行連上下行交給另一個沒看過黑名單的母語子代理，只判順不順；不順的採它的改法，它也改不順的退回原句列給使用者。
 - 絕不改：事實、數字、笑點、行數、（停）數量、譯名、畫面上有的東西。長度 ±15%。
 - **換上去的說法也要過黑名單和前兩集清單**；改完自動重跑 deai_check，殘留的再改一輪，最多兩輪。
 - 母語審稿子代理的 brief（prompts/04、06、08）加一個欄位 `ai_tell`：這一行有沒有機器味的句型，有就寫出那個句型。這是候選的來源之一。
@@ -122,6 +129,8 @@
 
 - 2026-12-25 建立。來源：使用者口頭交辦（「用歷史紀錄去改善」「其他語言也要去 AI」「必須寫成標準的 prompt」）、量測原型 `manga_localization/phrasebook/prototype/`。
 - 2026-12-25 EP1～EP3 中文＋EP1 英日德測試後的調整：(g) §7「A／B／D 命中每集 ≤10 次」改成只列報告，**硬門檻＝超 quota 的行 0**（EP3 改完 13 種口頭禪各 1 次、全在額度內卻過不了，門檻和 quota 互相矛盾）；(h) history 加 `kind` 欄：`main`＝中文稿／英文配音稿／字幕，`fit`＝國際版配音稿，跨集只在同 kind 內比；(i) 集內重複片段：功能詞佔一半以上的歐語片段（in the lab、look at the）不算；數字核對不把「一＋量詞」（一個、一台、一隻）當數字；(j) 白名單除固定角色、道具、場景、單位外，也收**劇情回收句**（EP1「不大不小／the right size／ちょうどいいサイズ」）：程式抓到的重複是故意的就加白名單並寫 why，不改稿；(k) 配音稿（kind fit）的 verify 加 `--no-longer`：改後不得比原句長；(l) 英文長度用字數（words）算，±15%；(m) 比喻擷取：中文另抓「像一台…」「像是…」型（沒有「一樣」結尾的），「好像」當「似乎」不抓；跨集比對比喻本體時，中文字尾兩字相同（烤箱／烤箱）也算命中。
+- 2026-12-25 晚，使用者看了 EP1 中文超額度的 5 行改法後糾正：「你直接拿掉就不通順了啊，你的任務不是只有去 AI，必須要通順」。原因：prompt 10 第 1 條寫「刪了就直接接下一句」、第 19 行寫「想不到就刪掉不要換」，編輯照做，結果「這時候，你聽到了水聲」變「然後你聽到了水聲」這種斷頭句。調整 (n)：prompt 10 改成「重寫整句讓內容承擔接續功能」、想不到就留原句；新增 prompt 11 通順審稿（獨立子代理、只看順不順）；`deai_check.py` 加 `fluency-prompt` 和 `fluency-parse`；§10 步驟加 5b。EP1～EP3 中文測試結果要用新流程重跑。
+- 2026-12-25 晚，使用者問「你做的是同樣的字詞不要用太多，這樣算是去 AI 嗎」→ 承認只是去重複，缺句型層。使用者要我去 GitHub 找現成專案，結論「工具是我們的，眼睛借他們的」：調整 (o) 新增 §1 E 類 AI 句型（來源與授權見 §1 表、tics.json `sources.E`），五種語言共 44 條 regex；編輯 prompt 10 加第 7 條改法與旁白例外；通順審稿 prompt 11 加「像不像真人寫的」；改動理由分 `用字／頻率／節奏／通順／回放` 四類＋回放（編輯輸出格式加第三欄類別），`deai_check.py report` 產每集報告。使用者指示：做完從 EP1 跑到 EP5，每集一份報告，要分清「因 AI 用字改」和「因頻率太高改」。
 - 2026-12-25 工具實作後的調整：(a) 黑名單命中以「行」計，同一行用兩次算一次（排比不算超 quota）；(b) 和前面某行一字不差的「回放行」不計次、不改、跟原行一起改（EP1 片頭重播、EP3 重畫分鏡每句兩格）；(c) 跨集比對只看 tier 3 的 B、集內重複片段（REP）、比喻（SIM），tier 2 下一集本來就能再用；(d) 跨集字串比對最短 5 字（中日）／10 字元（歐語）；(e) （停）在行尾時，短收尾看下一行第一個分句；(f) zh-A-001「就在這時候」被「就在這時」涵蓋，退役。
 
 ## 10. 工具操作（`narration-localization/tools/deai_check.py`，`{PB}` = `manga_localization/phrasebook`）
@@ -138,10 +147,17 @@ python3 deai_check.py prompt EP4_zh_lines.csv --lang zh --ep EP4 --pb {PB} --rep
 #   子代理：Read prompt1.txt → Write reply1.txt
 python3 deai_check.py parse  reply1.txt --lines EP4_zh_lines.csv -o edited1.csv
 python3 deai_check.py verify EP4_zh_lines.csv edited1.csv --lang zh -o EP4_zh_v1.csv --changes changes1.csv   # 不合的退回原句
+# 5b. 通順審稿（另一個子代理，只給改過的行＋上下行，不給黑名單）
+python3 deai_check.py fluency-prompt EP4_zh_lines.csv EP4_zh_v1.csv --lang zh --template prompts/11_deai_fluency_review.md -o fprompt1.txt
+#   子代理：Read fprompt1.txt → Write freply1.txt
+python3 deai_check.py fluency-parse freply1.txt --lines EP4_zh_v1.csv -o edited1f.csv        # 不順的行換成它的改法；「改不順」的行退回原句並列出
+python3 deai_check.py verify EP4_zh_lines.csv edited1f.csv --lang zh -o EP4_zh_v1.csv --changes changes1.csv --report check1.json
 # 6. 再檢查；殘留就用 EP4_zh_v1.csv 再走 1～5 一輪（最多兩輪）
 python3 deai_check.py check  EP4_zh_v1.csv --lang zh --ep EP4 --pb {PB} -o check2.md --json check2.json
 # 7. 登記：定稿 finished；還沒定稿（stickman 還會改）加 --draft；改了就重跑 ingest（同 ep+lang 舊紀錄會換掉）
 python3 deai_check.py ingest EP4_zh_v1.csv --lang zh --ep EP4 --pb {PB} [--draft]
+# 8. 每集報告（改前改後、改動分 用字／頻率／節奏／通順／回放 逐行列、資料庫作用、退回待決）
+python3 deai_check.py report --ep EP4 --lang zh --before check1.json --after check2.json --changes changes1.csv changes2.csv --fluency freply1.txt -o {PB}/report/EP4_zh_<日期>.md
 ```
 
 產出歸檔：`{PB}/changes/<EP>_<lang>_<日期>.csv`（ep、cid、idx、lid、old、new、reason）、`{PB}/report/<EP>_<lang>_<日期>.md`（最後一次 check 報告＋改動摘要）。中文：整份稿（lines.csv 同格式）＋ changes CSV ＋報告一起還 stickman。外語：verify 出來的稿寫回原 work 檔，再走原本的審查／母語／Codex。
