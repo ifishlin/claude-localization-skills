@@ -46,7 +46,8 @@ def load_pb(pb):
 
 # ---------- 文字處理 ----------
 def strip_pause(t, lang):
-    return t.replace(PAUSE[lang], '')
+    # 中日稿可能寫（停），配音稿寫 (pause)：兩種都去掉
+    return t.replace('（停）', '').replace('(pause)', '')
 
 def sentences(t, lang):
     t = strip_pause(t, lang)
@@ -59,17 +60,25 @@ def sentences(t, lang):
 # 數字：阿拉伯數字；兩字以上的中文數字（六千六百萬、一九七〇、十五）；單字中文數字＋量詞（四倍、一本）。
 # 「一下」「一模一樣」「一清二楚」這種不是數字，不算。
 CN = '〇零一二三四五六七八九十百千萬万億兆兩'
-NUM_RE = re.compile(r'[0-9０-９][0-9０-９.,．]*|[' + CN + r']{2,}|[' + CN + r'](?=(?:年|個|隻|倍|次|層|秒|分鐘|分|小時|天|月|週|公尺|公里|公斤|公分|噸|度|張|本|顆|條|種|樣|塊|集|歲|排|口|位|隻|頭|片|段|步|公升|毫米|米|呎|磅|英里|成|倍|圈|輪|名|艘|台|座|棵|根|支|杯|碗|瓶|袋|箱|包|萬|千|百|億))')
+NUM_RE = re.compile(r'[0-9０-９][0-9０-９.,．]*|[' + CN + r']{2,}|[' + CN + r'](?<!同一)(?<!每一)(?<!不只一)(?=(?:年|個|隻|倍|次|層|秒|分鐘|分|小時|天|月|週|公尺|公里|公斤|公分|噸|度|張|本|顆|條|種|樣|塊|集|歲|排|口|位|隻|頭|片|段|步|公升|毫米|米|呎|磅|英里|成|倍|圈|輪|名|艘|台|座|棵|根|支|杯|碗|瓶|袋|箱|包|萬|千|百|億))')
 def numbers(t):
+    # 單獨的「一」接量詞（一個、一台、一隻、一本、一顆、一條…）是冠詞用法，不算數字；一年／一倍／一百 這種才算
+    t = re.sub(r'(?<![〇零一二三四五六七八九十百千萬兩])一(?=[個台隻本顆條把片張根間塊群位座道棵瓶罐碗杯袋箱包聲口頭名位支排層次下聲])', '', t)
     return sorted(NUM_RE.findall(t))
 
 SIMILE = {
-    'zh': re.compile(r'(?:就像|像是|像|跟|和)([^，。、！？；：]{2,14}?)(?:一樣|差不多|似的)[^，。、！？；：]{0,4}'),
+    # 「好像」多半是「似乎」，不算比喻，不抓
+    'zh': re.compile(r'(?<!好)(?:就像|像是|像|跟|和)([^，。、！？；：]{2,14}?)(?:一樣|差不多|似的)[^，。、！？；：]{0,4}'
+                     r'|(?<!好)(?:就像|像是|像)(?:一[台個座隻顆條把片張根間塊群位顆道隻棵瓶罐]|是)?([^，。、！？；：]{2,14})'),
     'ja': re.compile(r'([^、。]{2,12}?)(?:みたい|のよう|のような|のように)'),
     'en': re.compile(r'\b(?:like a|like an|as [a-z]+ as a)\s+([a-z\' -]{3,30}?)(?=[,.;!?]|\s(?:and|but|that|which)\b)', re.I),
     'de': re.compile(r'\b(?:wie ein|wie eine|als ob)\s+([A-Za-zÄÖÜäöüß\' -]{3,30}?)(?=[,.;!?]|$)'),
     'es': re.compile(r'\b(?:como un|como una|parece un|parece una)\s+([a-záéíóúñ\' -]{3,30}?)(?=[,.;!?]|$)', re.I),
 }
+
+STOP = set('''the a an and or but so then of to in on at for with from by as is are was were be been it its it's this that these those you your you're he she they them his her their we our i me my not no yes do does did have has had can could will would should may might just very really still also too even only up down out over into than there here now what which who how why when where if all any some one ones thing things get got go goes went come comes came
+der die das den dem des ein eine einen einem einer und oder aber so dann von zu in im am an auf für mit aus bei nach ist sind war waren sein wird werden es du dein deine dich dir er sie ihr ihm ihn wir uns ich mich mir nicht kein keine ja auch nur noch schon sehr ganz mal hier da dort jetzt wenn als wie was wer wo
+el la los las un una unos unas y o pero así de del a en por para con sin sobre es son era eran está están ser estar lo le les se te tu tus su sus mi mis nos que qué quien cuando donde como no sí ya muy más también solo aquí ahí ahora'''.split())
 
 def ngrams_repeated(rows, lang, min_count=2):
     """集內重複片段：中日 5～10 字、歐語 3～4 詞；回傳 {phrase: [lids]}"""
@@ -91,7 +100,11 @@ def ngrams_repeated(rows, lang, min_count=2):
             seen = set()
             for n in (3, 4):
                 for i in range(len(w) - n + 1):
-                    p = ' '.join(w[i:i + n])
+                    ws = w[i:i + n]
+                    # 功能詞佔一半以上的片段（in the lab、look at the）不算招牌說法
+                    if sum(1 for x in ws if x in STOP) * 2 >= n:
+                        continue
+                    p = ' '.join(ws)
                     if p not in seen:
                         seen.add(p); g[p].append(r['lid'])
     rep = {p: l for p, l in g.items() if len(l) >= min_count}
@@ -119,7 +132,11 @@ def similes(text, lang):
     """回傳 [(整句比喻片語, 本體)]，本體是代名詞開頭的略過"""
     out = []
     for m in SIMILE[lang].finditer(strip_pause(text, lang)):
-        body = m.group(1).strip()
+        body = (m.group(1) or (m.group(2) if m.re.groups > 1 else '') or '').strip()
+        if lang == 'zh':
+            body = re.sub(r'(一樣|差不多|似的).*$', '', body)
+        if not body:
+            continue
         if any(body.lower().startswith(p) for p in PRON) or len(body) < (2 if lang in CJK else 4):
             continue
         out.append((m.group(0).strip(), body))
@@ -187,7 +204,7 @@ def cmd_check(a):
     summary['repeat_over'] = len(over)
 
     # 3. 跨集：最近做完的兩集（finished，非 draft，依 finished_at）＋所有 draft 另列
-    others = [h for h in hist if h['lang'] == lang and h['ep'] != ep]
+    others = [h for h in hist if h['lang'] == lang and h['ep'] != ep and h.get('kind', 'main') == a.kind]
     fin_eps = sorted({(h['finished_at'], h['ep']) for h in others if not h.get('draft')}, reverse=True)
     recent = [e for _, e in fin_eps[:2]]
     draft_eps = sorted({h['ep'] for h in others if h.get('draft')})
@@ -218,8 +235,15 @@ def cmd_check(a):
     recent_sig = {q: e for q, e in recent_ph.items() if q in sig_phr}      # 比喻、tier3 招牌句
     recent_rep = {q: e for q, e in recent_ph.items() if q not in sig_phr}  # 重複片段
     minlen = 5 if lang in CJK else 10
+    GENERIC = {'東西', '地方', '時候', '樣子', '一樣', '那樣', '這樣', '一個', '感覺', '一下', '之後', '以前', '一起', '自己'}
     def match(p, pool):
-        return [q for q in pool if (p in q or q in p) and min(len(p), len(q)) >= (4 if lang in CJK else 8)]
+        out = []
+        for q in pool:
+            if (p in q or q in p) and min(len(p), len(q)) >= (4 if lang in CJK else 8):
+                out.append(q)
+            elif lang == 'zh' and len(p) >= 2 and len(q) >= 2 and p[-2:] == q[-2:] and p[-2:] not in GENERIC and re.match(r'^[\u4e00-\u9fff]{2}$', p[-2:]):
+                out.append(q)   # 比喻本體的中心詞相同（烤箱／烤箱）
+        return out
     cross, cross_rep, cross_draft = [], [], []
     for p, lids in mine.items():
         if allowed(p, tics, lang):
@@ -245,7 +269,7 @@ def cmd_check(a):
     summary['recent_eps'] = recent; summary['draft_eps'] = draft_eps
 
     # 4. 節奏（C 類）
-    pz = PAUSE[lang]
+    pz = PAUSE[lang] if PAUSE[lang] in ''.join(r['text'] for r in rows) else ('(pause)' if lang in CJK else '（停）')
     with_p = [r for r in rows if pz in r['text']]
     short = []
     nxt = {rows[i]['lid']: rows[i + 1]['text'] for i in range(len(rows) - 1)}
@@ -352,12 +376,12 @@ def cmd_ingest(a):
             if not allowed(body, tics, lang):
                 new.append({'ep': ep, 'lang': lang, 'cat': 'SIM', 'phrase': body, 'full': full, 'lines': L([r['lid']]), 'n': 1})
     for h in new:
-        h['draft'] = bool(a.draft); h['finished_at'] = now; h['ingested'] = now
-    kept = [h for h in hist if not (h['ep'] == ep and h['lang'] == lang)]
+        h['kind'] = a.kind; h['draft'] = bool(a.draft); h['finished_at'] = now; h['ingested'] = now
+    kept = [h for h in hist if not (h['ep'] == ep and h['lang'] == lang and h.get('kind', 'main') == a.kind)]
     with open(pathlib.Path(a.pb) / 'history.jsonl', 'w', encoding='utf-8') as f:
         for h in kept + new:
             f.write(json.dumps(h, ensure_ascii=False) + '\n')
-    print(f"ingest {ep} {lang}: {len(new)} 筆（tics {sum(1 for h in new if h['cat'] in 'ABD')}、重複片段 {sum(1 for h in new if h['cat']=='REP')}、比喻 {sum(1 for h in new if h['cat']=='SIM')}）{'[draft]' if a.draft else '[finished]'}；舊紀錄移除 {len(hist)-len(kept)}")
+    print(f"ingest {ep} {lang} [{a.kind}]: {len(new)} 筆（tics {sum(1 for h in new if h['cat'] in 'ABD')}、重複片段 {sum(1 for h in new if h['cat']=='REP')}、比喻 {sum(1 for h in new if h['cat']=='SIM')}）{'[draft]' if a.draft else '[finished]'}；舊紀錄移除 {len(hist)-len(kept)}")
 
 # ---------- prompt ----------
 def cmd_prompt(a):
@@ -381,7 +405,7 @@ def cmd_prompt(a):
     tic_txt = '\n'.join(f"- {show(t)}（{t['cat']}，{'永遠不用' if t['tier']==0 else '一集 '+str(t.get('quota',1))+' 次' if t['tier']==2 else '最近兩集用過就避開'}）" for t in rules if t['cat'] != 'C')
     rows, cbs = drop_callbacks(rows, lang)
     recent = rep['summary'].get('recent_eps', [])
-    hx = [h for h in hist if h['lang'] == lang and h['ep'] in recent and (h['cat'] in ('SIM', 'REP') or (h['cat'] == 'B' and h.get('tier') == 3))]
+    hx = [h for h in hist if h['lang'] == lang and h['ep'] in recent and h.get('kind', 'main') == a.kind and (h['cat'] in ('SIM', 'REP') or (h['cat'] == 'B' and h.get('tier') == 3))]
     sims = [f"- {h.get('full') or h['phrase']}（{h['ep']}）" for h in hx if h['cat'] == 'SIM']
     sigs = [f"- {h['phrase']}（{h['ep']}）" for h in hx if h['cat'] == 'B']
     reps = [f"- {h['phrase']}（{h['ep']}）" for h in hx if h['cat'] == 'REP' and len(h['phrase']) >= (5 if lang in CJK else 10)]
@@ -449,7 +473,8 @@ def cmd_verify(a):
                     flagged.setdefault(int(x), '（停）短收尾改成不是俏皮話的接法')
     with open(a.edited, encoding='utf-8', newline='') as f:
         ed = {int(r['lid']): r for r in csv.DictReader(f)}
-    lang = a.lang; pz = PAUSE[lang]
+    lang = a.lang
+    pz = PAUSE[lang] if any(PAUSE[lang] in r['text'] for r in orig) else ('(pause)' if lang in CJK else '（停）')
     merged, changes, rejects = [], [], []
     key_text = {strip_pause(r['text'], lang): r['text'] for r in orig}
     for r in orig:
@@ -466,8 +491,12 @@ def cmd_verify(a):
                 if pos(new) != pos(r['text']):
                     why.append('（停）位置變了')
             L0 = len(strip_pause(r['text'], lang)); L1 = len(strip_pause(new, lang))
+            if lang == 'en':
+                L0 = len(strip_pause(r['text'], lang).split()); L1 = len(strip_pause(new, lang).split())
             if L0 and abs(L1 - L0) / L0 > a.tolerance:
                 why.append(f'長度 {L0}→{L1}（±{a.tolerance:.0%} 外）')
+            if a.no_longer and L1 > L0:
+                why.append(f'變長了 {L0}→{L1}（配音稿不能比原句長）')
             if numbers(new) != numbers(r['text']):
                 why.append(f'數字變了 {numbers(r["text"])}→{numbers(new)}')
             if why:
@@ -529,11 +558,11 @@ def main():
     sp = ap.add_subparsers(dest='cmd', required=True)
     p = sp.add_parser('extract-storyboard'); p.add_argument('storyboard'); p.add_argument('--ep', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_extract)
     p = sp.add_parser('from-csv'); p.add_argument('src'); p.add_argument('--ep', required=True); p.add_argument('--id-col', default='cid'); p.add_argument('--text-col', default='text'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_from_csv)
-    p = sp.add_parser('check'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--json'); p.set_defaults(f=cmd_check)
-    p = sp.add_parser('ingest'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--draft', action='store_true'); p.set_defaults(f=cmd_ingest)
-    p = sp.add_parser('prompt'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--report', required=True); p.add_argument('--template', required=True); p.add_argument('--note'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_prompt)
+    p = sp.add_parser('check'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('-o', '--out', required=True); p.add_argument('--json'); p.set_defaults(f=cmd_check)
+    p = sp.add_parser('ingest'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('--draft', action='store_true'); p.set_defaults(f=cmd_ingest)
+    p = sp.add_parser('prompt'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('--report', required=True); p.add_argument('--template', required=True); p.add_argument('--note'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_prompt)
     p = sp.add_parser('parse'); p.add_argument('reply'); p.add_argument('--lines', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_parse)
-    p = sp.add_parser('verify'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--changes'); p.add_argument('--report'); p.add_argument('--tolerance', type=float, default=0.15); p.set_defaults(f=cmd_verify)
+    p = sp.add_parser('verify'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--changes'); p.add_argument('--report'); p.add_argument('--tolerance', type=float, default=0.15); p.add_argument('--no-longer', action='store_true', help='配音稿：改後不得比原句長'); p.set_defaults(f=cmd_verify)
     a = ap.parse_args()
     rc = a.f(a)
     sys.exit(rc or 0)
