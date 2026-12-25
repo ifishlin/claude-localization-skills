@@ -451,6 +451,9 @@ def cmd_parse(a):
         # 「發現的痕跡」區的行也會長得像 lid｜詞｜類別：以長度判斷（改稿要接近原句長度）
         if len(new) < 0.4 * len(byid[lid]['text']) and len(parts) >= 2 and len(parts[-1]) <= 3:
             continue
+        # 「98｜「一清二楚」兩次是笑點，保留｜B」這種寫在改稿區的備註也不是改稿
+        if len(parts) >= 2 and (parts[-1].strip() in list('ABCDE') or (('保留' in new or '留原句' in new) and len(new) < 0.8 * len(byid[lid]['text']))):
+            continue
         edits[lid] = (new, reason)
     out = []
     for r in rows:
@@ -499,7 +502,7 @@ def cmd_verify(a):
             L0 = len(strip_pause(r['text'], lang)); L1 = len(strip_pause(new, lang))
             if lang == 'en':
                 L0 = len(strip_pause(r['text'], lang).split()); L1 = len(strip_pause(new, lang).split())
-            if L0 and abs(L1 - L0) / L0 > a.tolerance:
+            if L0 and abs(L1 - L0) > max(a.tolerance * L0, 3 if lang in CJK else 2):   # 短句放寬：中日至少 3 字、歐語至少 2 詞
                 why.append(f'長度 {L0}→{L1}（±{a.tolerance:.0%} 外）')
             if a.no_longer and L1 > L0:
                 why.append(f'變長了 {L0}→{L1}（配音稿不能比原句長）')
@@ -531,6 +534,11 @@ def cmd_verify(a):
     print(f"verify: 採用 {len(changes)} 行，退回 {len(rejects)} 行 → {a.out}")
     for lid, cid, why, new in rejects:
         print(f"  退回 {lid} ({cid}): {why}")
+    if a.rejects:
+        with open(a.rejects, 'a', encoding='utf-8', newline='') as f:
+            w = csv.writer(f)
+            for lid, cid, why, new in rejects:
+                w.writerow([lid, cid, why, new])
 
 # ---------- extract ----------
 def cmd_extract(a):
@@ -581,6 +589,11 @@ def cmd_fluency_parse(a):
     """通順審稿回覆：不順的行換成它的改法；「改不順」退回原句（要給 --orig）並列出。"""
     rows = read_lines(a.lines)
     ob = {r['lid']: r['text'] for r in read_lines(a.orig)} if a.orig else {}
+    if a.reasons:
+        with open(a.reasons, encoding='utf-8', newline='') as fh:
+            rs = {int(r['lid']): r.get('reason', '') for r in csv.DictReader(fh)}
+        for r in rows:
+            r['reason'] = rs.get(r['lid'], '')
     byid = {r['lid']: r for r in rows}
     fixed, reverted, ok = {}, [], 0
     for ln in pathlib.Path(a.reply).read_text(encoding='utf-8').splitlines():
@@ -698,10 +711,15 @@ def cmd_report(a):
         L.append(f"  - 「{c['pattern']}」{c['total']} 行（額度 {c['quota']}）行 {', '.join(map(str, c['lids']))}")
     sec += 1
     L += ['', f'## {sec}. 退回、待使用者決定', '']
-    if reverted:
-        for lid, why in reverted:
-            L.append(f"- {lid}：通順審稿也改不順，退回原句（{why}）")
-    else:
+    n_items = 0
+    for lid, why in reverted:
+        L.append(f"- {lid}：通順審稿也改不順，退回原句（{why}）"); n_items += 1
+    for p in (a.rejects or []):
+        if os.path.exists(p):
+            for row in csv.reader(open(p, encoding='utf-8', newline='')):
+                if len(row) >= 4:
+                    L.append(f"- {row[0]}（{row[1]}）編輯的改法不合規則，退回原句：{row[2]}。編輯想改成：{row[3]}"); n_items += 1
+    if not n_items:
         L.append('- （無）')
     pathlib.Path(a.out).write_text('\n'.join(L) + '\n', encoding='utf-8')
     cnt = {c: sum(1 for v in changes.values() if v['cat'] == c) for c in CATS}
@@ -716,10 +734,10 @@ def main():
     p = sp.add_parser('ingest'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('--draft', action='store_true'); p.set_defaults(f=cmd_ingest)
     p = sp.add_parser('prompt'); p.add_argument('lines'); p.add_argument('--lang', required=True); p.add_argument('--ep', required=True); p.add_argument('--pb', required=True); p.add_argument('--kind', default='main', help='main＝中文稿／英文配音稿／字幕；fit＝國際版（中文長度）配音稿'); p.add_argument('--report', required=True); p.add_argument('--template', required=True); p.add_argument('--note'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_prompt)
     p = sp.add_parser('parse'); p.add_argument('reply'); p.add_argument('--lines', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_parse)
-    p = sp.add_parser('verify'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--changes'); p.add_argument('--report'); p.add_argument('--tolerance', type=float, default=0.15); p.add_argument('--no-longer', action='store_true', help='配音稿：改後不得比原句長'); p.set_defaults(f=cmd_verify)
+    p = sp.add_parser('verify'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('-o', '--out', required=True); p.add_argument('--changes'); p.add_argument('--report'); p.add_argument('--tolerance', type=float, default=0.15); p.add_argument('--no-longer', action='store_true', help='配音稿：改後不得比原句長'); p.add_argument('--rejects', help='退回的行附加寫到這個 CSV（lid,cid,why,new）'); p.set_defaults(f=cmd_verify)
     p = sp.add_parser('fluency-prompt'); p.add_argument('orig'); p.add_argument('edited'); p.add_argument('--lang', required=True); p.add_argument('--template', required=True); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_fluency_prompt)
-    p = sp.add_parser('fluency-parse'); p.add_argument('reply'); p.add_argument('--lines', required=True, help='verify 出來的稿（有改過的行）'); p.add_argument('--orig', help='原稿；「改不順」的行退回這裡的原句'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_fluency_parse)
-    p = sp.add_parser('report'); p.add_argument('--ep', required=True); p.add_argument('--lang', required=True); p.add_argument('--before', required=True, help='改前 check JSON'); p.add_argument('--after', required=True, help='最後一次 check JSON'); p.add_argument('--changes', nargs='+', required=True, help='各輪 changes CSV，依序'); p.add_argument('--fluency', nargs='*', help='通順審稿回覆檔（抓「改不順」）'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_report)
+    p = sp.add_parser('fluency-parse'); p.add_argument('reply'); p.add_argument('--lines', required=True, help='verify 出來的稿（有改過的行）'); p.add_argument('--orig', help='原稿；「改不順」的行退回這裡的原句'); p.add_argument('--reasons', help='parse 出來的 edited CSV，把編輯標的類別帶回來'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_fluency_parse)
+    p = sp.add_parser('report'); p.add_argument('--ep', required=True); p.add_argument('--lang', required=True); p.add_argument('--before', required=True, help='改前 check JSON'); p.add_argument('--after', required=True, help='最後一次 check JSON'); p.add_argument('--changes', nargs='+', required=True, help='各輪 changes CSV，依序'); p.add_argument('--fluency', nargs='*', help='通順審稿回覆檔（抓「改不順」）'); p.add_argument('--rejects', nargs='*', help='verify --rejects 寫出的 CSV'); p.add_argument('-o', '--out', required=True); p.set_defaults(f=cmd_report)
     a = ap.parse_args()
     rc = a.f(a)
     sys.exit(rc or 0)

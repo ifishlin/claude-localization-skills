@@ -150,7 +150,7 @@ python3 deai_check.py verify EP4_zh_lines.csv edited1.csv --lang zh -o EP4_zh_v1
 # 5b. 通順審稿（另一個子代理，只給改過的行＋上下行，不給黑名單）
 python3 deai_check.py fluency-prompt EP4_zh_lines.csv EP4_zh_v1.csv --lang zh --template prompts/11_deai_fluency_review.md -o fprompt1.txt
 #   子代理：Read fprompt1.txt → Write freply1.txt
-python3 deai_check.py fluency-parse freply1.txt --lines EP4_zh_v1.csv -o edited1f.csv        # 不順的行換成它的改法；「改不順」的行退回原句並列出
+python3 deai_check.py fluency-parse freply1.txt --lines EP4_zh_v1.csv --orig EP4_zh_lines.csv --reasons edited1.csv -o edited1f.csv   # 不順的行換成它的改法；「改不順」的行退回原句並列出；--reasons 把編輯標的類別帶回來
 python3 deai_check.py verify EP4_zh_lines.csv edited1f.csv --lang zh -o EP4_zh_v1.csv --changes changes1.csv --report check1.json
 # 6. 再檢查；殘留就用 EP4_zh_v1.csv 再走 1～5 一輪（最多兩輪）
 python3 deai_check.py check  EP4_zh_v1.csv --lang zh --ep EP4 --pb {PB} -o check2.md --json check2.json
