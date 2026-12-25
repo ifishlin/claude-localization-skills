@@ -117,6 +117,8 @@ skill 只是說明書，主代理可能漏步驟。所以每一步都要留下**
 
 **2 和 3 的輸入永遠是 1 的產物。使用者每次改動文稿，都必須重走步驟 1**，再用 `localization-revisions` 只重做 2、3 受影響的行。中文沒潤完不翻。
 
+**每一種語言翻完都必須去 AI 腔＋潤稿（使通順）**（使用者 2026-12-25 定）：英文配音稿、西／日／德字幕、國際英文稿、日德配音稿，每一份在審查之後、母語語感檢查之前，都跑 `deai_check.py` ＋ `prompts/10` 的編輯 pass（六種改法，含潤稿），改完重跑檢查，再進母語檢查與 Codex 定稿審查。沒跑過的不算定稿。
+
 ## 去 AI 腔（中文版與所有外語版，使用者 2026-12-25 交辦）
 
 標準在 `references/DEAI_STANDARD.md`：AI 腔的四類定義、資料庫兩個檔（`manga_localization/phrasebook/tics.json` 黑名單、`history.jsonl` 流水帳）、一條說法進出黑名單的客觀條件、什麼時候跑、門檻、基準線。**判斷一律照那份文件，不靠 session 的個人判斷**；要改規則只能改那份文件並記修訂。prompt：`prompts/09_deai_candidate_review.md`（候選審查）、`prompts/10_deai_editor_pass.md`（整集編輯）。工具：`tools/deai_check.py`（待建；原型在 `manga_localization/phrasebook/prototype/`）。**中文稿：stickman 送來 → 我去 AI 腔＋潤稿（使通順）→ 整份照原格式還給他，附改動清單與報告**（使用者 2026-12-25 定）；不碰 studio。中文黑名單使用者的意見優先，外語不問使用者。
