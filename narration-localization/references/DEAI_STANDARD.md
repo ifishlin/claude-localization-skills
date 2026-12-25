@@ -121,3 +121,28 @@
 ## 9. 修訂紀錄
 
 - 2026-12-25 建立。來源：使用者口頭交辦（「用歷史紀錄去改善」「其他語言也要去 AI」「必須寫成標準的 prompt」）、量測原型 `manga_localization/phrasebook/prototype/`。
+- 2026-12-25 工具實作後的調整：(a) 黑名單命中以「行」計，同一行用兩次算一次（排比不算超 quota）；(b) 和前面某行一字不差的「回放行」不計次、不改、跟原行一起改（EP1 片頭重播、EP3 重畫分鏡每句兩格）；(c) 跨集比對只看 tier 3 的 B、集內重複片段（REP）、比喻（SIM），tier 2 下一集本來就能再用；(d) 跨集字串比對最短 5 字（中日）／10 字元（歐語）；(e) （停）在行尾時，短收尾看下一行第一個分句；(f) zh-A-001「就在這時候」被「就在這時」涵蓋，退役。
+
+## 10. 工具操作（`narration-localization/tools/deai_check.py`，`{PB}` = `manga_localization/phrasebook`）
+
+交換格式 `lines.csv`：`ep,cid,idx,lid,text`。`idx` 是同一格第幾條 narration（studio 一格可多條），`lid` 是給子代理看的流水號。還稿時同 cid、同 idx、同行數。
+
+```
+# 0. 收稿
+python3 deai_check.py extract-storyboard <storyboard.json> --ep EP4 -o EP4_zh_lines.csv      # studio 分鏡，只取 active 格
+python3 deai_check.py from-csv <任意 id,text 的 CSV> --ep EP4 --id-col cid --text-col text -o EP4_zh_lines.csv
+# 1. 檢查 → 2. 組 prompt → 3. 編輯子代理（整集一次，只給 prompt 檔，不給資料庫） → 4. 合回 → 5. 核對
+python3 deai_check.py check  EP4_zh_lines.csv --lang zh --ep EP4 --pb {PB} -o check1.md --json check1.json
+python3 deai_check.py prompt EP4_zh_lines.csv --lang zh --ep EP4 --pb {PB} --report check1.json --template prompts/10_deai_editor_pass.md -o prompt1.txt
+#   子代理：Read prompt1.txt → Write reply1.txt
+python3 deai_check.py parse  reply1.txt --lines EP4_zh_lines.csv -o edited1.csv
+python3 deai_check.py verify EP4_zh_lines.csv edited1.csv --lang zh -o EP4_zh_v1.csv --changes changes1.csv   # 不合的退回原句
+# 6. 再檢查；殘留就用 EP4_zh_v1.csv 再走 1～5 一輪（最多兩輪）
+python3 deai_check.py check  EP4_zh_v1.csv --lang zh --ep EP4 --pb {PB} -o check2.md --json check2.json
+# 7. 登記：定稿 finished；還沒定稿（stickman 還會改）加 --draft；改了就重跑 ingest（同 ep+lang 舊紀錄會換掉）
+python3 deai_check.py ingest EP4_zh_v1.csv --lang zh --ep EP4 --pb {PB} [--draft]
+```
+
+產出歸檔：`{PB}/changes/<EP>_<lang>_<日期>.csv`（ep、cid、idx、lid、old、new、reason）、`{PB}/report/<EP>_<lang>_<日期>.md`（最後一次 check 報告＋改動摘要）。中文：整份稿（lines.csv 同格式）＋ changes CSV ＋報告一起還 stickman。外語：verify 出來的稿寫回原 work 檔，再走原本的審查／母語／Codex。
+
+「最近做完的兩集」= history 裡 `draft: false` 的集數依 `finished_at` 排最近兩個；draft 的集數只列「草稿撞到」提醒。
