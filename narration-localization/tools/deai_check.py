@@ -63,7 +63,7 @@ CN = '〇零一二三四五六七八九十百千萬万億兆兩'
 NUM_RE = re.compile(r'[0-9０-９][0-9０-９.,．]*|[' + CN + r']{2,}|[' + CN + r'](?<!同一)(?<!每一)(?<!不只一)(?=(?:年|個|隻|倍|次|層|秒|分鐘|分|小時|天|月|週|公尺|公里|公斤|公分|噸|度|張|本|顆|條|種|樣|塊|集|歲|排|口|位|隻|頭|片|段|步|公升|毫米|米|呎|磅|英里|成|倍|圈|輪|名|艘|台|座|棵|根|支|杯|碗|瓶|袋|箱|包|萬|千|百|億))')
 def numbers(t):
     # 單獨的「一」接量詞（一個、一台、一隻、一本、一顆、一條…）是冠詞用法，不算數字；一年／一倍／一百 這種才算
-    t = re.sub(r'(?<![〇零一二三四五六七八九十百千萬兩])一(?=[個台隻本顆條把片張根間塊群位座道棵瓶罐碗杯袋箱包聲口頭名位支排層次下聲])', '', t)
+    t = re.sub(r'(?<![〇零一二三四五六七八九十百千萬兩])一(?=[個台隻本顆條把片張根間塊群位座道棵瓶罐碗杯袋箱包聲口頭名位支排層次下秒步眼句件種陣腳拳刻瞬])', '', t)
     return sorted(NUM_RE.findall(t))
 
 SIMILE = {
@@ -276,8 +276,8 @@ def cmd_check(a):
     for r in with_p:
         tail = r['text'].split(pz)[-1].strip()
         if not re.sub(r'[，。！？、,.!? ]', '', tail):
-            # （停）在行尾：收尾是下一行的第一個分句
-            tail = re.split(r'[，。！？,.!?]', nxt.get(r['lid'], ''))[0]
+            # （停）在行尾（一格一句的分鏡）：收尾是整個下一行；只看第一分句會把每個中文句子都算成短收尾（EP4 100%）
+            tail = nxt.get(r['lid'], '')
         tail_len = len(re.sub(r'[，。！？、,.!? ]', '', tail)) if lang in CJK else len(tail.split())
         if 0 < tail_len <= (10 if lang in CJK else 6):
             short.append(r['lid'])
@@ -643,9 +643,17 @@ def cmd_report(a):
             for r in csv.DictReader(fh):
                 lid = int(r['lid'])
                 if lid in changes:
-                    changes[lid]['new'] = r['new']; changes[lid]['reason'] += '；' + r['reason']
+                    changes[lid]['new'] = r['new']; changes[lid]['reason'] += ('' if r['reason'] in changes[lid]['reason'] else '；' + r['reason'])
                 else:
                     changes[lid] = dict(r)
+    # 回放行（old 和前面某個改動的 old 一字不差）歸「回放」，理由跟著原行
+    seen = {}
+    for lid in sorted(changes, key=int):
+        c = changes[lid]; k = c['old']
+        if k in seen:
+            c['reason'] = f"同句回放行，跟著 {seen[k]} 改"
+        else:
+            seen[k] = lid
     for c in changes.values():
         c['cat'] = classify(c['reason'])
     # 改回原句的（第二輪退回）不算改動
@@ -695,12 +703,16 @@ def cmd_report(a):
     cross = b.get('cross', [])
     L.append(f"- 跨集比對對象（最近做完的兩集）：{', '.join(S0.get('recent_eps') or []) or '無'}；草稿：{', '.join(S0.get('draft_eps') or []) or '無'}")
     L.append(f"- 因為前兩集用過而要改的：{len(cross)} 行" + ('' if not cross else '：'))
+    def fmt(x):
+        if isinstance(x, (list, tuple)) and len(x) >= 3:
+            return f"「{x[0]}」行 {', '.join(map(str, x[1]))} ← {', '.join(x[2])} 用過"
+        return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
     for x in cross:
-        L.append(f"  - {x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)}")
+        L.append(f"  - {fmt(x)}")
     cd = b.get('cross_draft', [])
     L.append(f"- 和草稿撞到（只提醒，不改）：{len(cd)} 行" + ('' if not cd else '：'))
     for x in cd:
-        L.append(f"  - {x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)}")
+        L.append(f"  - {fmt(x)}")
     over = {p: l for p, l in b.get('repeats', {}).items() if len(l) >= 3}
     L.append(f"- 集內重複三次以上、靠資料庫的計次抓到的片段：{len(over)} 個" + ('' if not over else '：'))
     for p, l in over.items():
